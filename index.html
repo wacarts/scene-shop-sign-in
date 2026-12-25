@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Scene Shop Sign-In</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1d1b1c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Scene Shop">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <p class="bar-name">Washington College <strong>Scene Shop</strong></p>
+    <p id="sync" class="sync" role="status"></p>
+  </header>
+
+  <main>
+    <!-- Home -->
+    <section id="home" class="view home" hidden>
+      <div class="home-in">
+        <h1>Working in the shop today?</h1>
+        <p>Sign in before you pick up a tool. Sign out when you leave.</p>
+        <button id="start" class="btn btn-main btn-huge" type="button">Sign in</button>
+      </div>
+      <div class="home-out">
+        <h2>In the shop now <span id="count"></span></h2>
+        <ul id="active"></ul>
+        <p id="empty" class="empty">Nobody is signed in.</p>
+      </div>
+    </section>
+
+    <!-- Sign-in form -->
+    <section id="form-view" class="view" hidden>
+      <form id="form" novalidate autocomplete="off">
+        <div class="form-head">
+          <h1>Sign in</h1>
+          <button id="cancel" class="btn" type="button">Cancel</button>
+        </div>
+
+        <fieldset id="f-who">
+          <legend>Who are you?</legend>
+          <div class="pair">
+            <label>Full name
+              <input id="name" type="text" maxlength="100" autocapitalize="words" autocorrect="off" spellcheck="false" autocomplete="off">
+            </label>
+            <label>Email
+              <input id="email" type="email" maxlength="150" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">
+            </label>
+          </div>
+          <p class="error" role="alert"></p>
+        </fieldset>
+
+        <fieldset id="f-equipment">
+          <legend>What will you use?</legend>
+          <p class="hint">Tap everything you plan to use.</p>
+          <div id="equipment" class="tools"></div>
+          <p class="error" role="alert"></p>
+        </fieldset>
+
+        <fieldset id="f-certify">
+          <legend>Certify</legend>
+          <label class="certify"><input id="trained" type="checkbox"><span id="trained-text"></span></label>
+          <label class="certify"><input id="safety" type="checkbox"><span id="safety-text"></span></label>
+          <p class="error" role="alert"></p>
+        </fieldset>
+
+        <fieldset id="f-sign">
+          <legend>Sign with your finger</legend>
+          <div class="pad">
+            <canvas id="pad" role="img" aria-label="Signature area"></canvas>
+            <button id="clear" class="btn btn-small" type="button">Clear</button>
+          </div>
+          <p class="error" role="alert"></p>
+        </fieldset>
+
+        <button class="btn btn-main btn-wide" type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <!-- iPad setup -->
+    <section id="setup" class="view" hidden>
+      <form id="setup-form" autocomplete="off">
+        <div class="form-head">
+          <h1>Connect this iPad</h1>
+          <button id="setup-back" class="btn" type="button">Back</button>
+        </div>
+        <fieldset>
+          <p class="hint">For shop staff. Setup steps are in the project's README.</p>
+          <label>Web app URL
+            <input id="s-url" type="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://script.google.com/…/exec">
+          </label>
+          <div class="pair">
+            <label>Passcode
+              <input id="s-code" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false">
+            </label>
+            <label>Name for this iPad
+              <input id="s-device" type="text" maxlength="60" placeholder="Shop door">
+            </label>
+          </div>
+          <p id="s-error" class="error" role="alert"></p>
+          <button class="btn btn-main btn-wide" type="submit">Connect</button>
+        </fieldset>
+        <div id="rejected"></div>
+      </form>
+    </section>
+  </main>
+
+  <footer><button id="staff" type="button">Staff setup</button></footer>
+
+  <dialog id="confirm">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="dialog-actions">
+      <button id="confirm-no" class="btn" type="button">Not me</button>
+      <button id="confirm-yes" class="btn btn-main" type="button">Sign out</button>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
