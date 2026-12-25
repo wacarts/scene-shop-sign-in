@@ -48,6 +48,7 @@
 
   let running = false;
   let again = false;
+  let retry;
 
   // Sends waiting entries in order, then refreshes. One run at a time.
   async function sync() {
@@ -82,6 +83,11 @@
     } finally {
       running = false;
       render();
+      // Asked to sync during a failed try: go again now. Otherwise keep
+      // retrying while anything is waiting to be sent.
+      clearTimeout(retry);
+      if (problem && again) retry = setTimeout(sync, 1000);
+      else if (problem && queue.length) retry = setTimeout(sync, 15000);
     }
   }
 
@@ -106,6 +112,9 @@
       if (e.action === 'signIn' && !list.some((v) => v.id === e.visit.id)) {
         list.push({ id: e.visit.id, name: e.visit.name, equipment: e.visit.equipment.join(', '), at: e.visit.at });
       }
+      if (e.action === 'change') {
+        list = list.map((v) => v.id !== e.id ? v : { ...v, equipment: e.equipment.join(', '), certified: true });
+      }
       if (e.action === 'signOut') list = list.filter((v) => v.id !== e.id);
     }
     return list.sort((a, b) => a.name.localeCompare(b.name));
@@ -115,7 +124,7 @@
 
   function show(id) {
     for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== id;
-    $('staff').hidden = id !== 'home';
+    $('foot').hidden = id !== 'home';
     window.scrollTo(0, 0);
   }
 
@@ -133,21 +142,39 @@
     return node;
   }
 
+  function button(text, label, action, extra = '') {
+    const b = el('button', `btn ${extra}`, text);
+    b.type = 'button';
+    b.setAttribute('aria-label', label);
+    b.onclick = action;
+    return b;
+  }
+
+  function person(v, buttons) {
+    const row = el('li');
+    const text = el('div');
+    text.append(el('p', 'who', v.name), el('p', 'what', `${v.equipment}. In since ${since(v.at)}`));
+    if (v.certified === false) text.append(el('p', 'flag', 'Not certified or signed'));
+    const actions = el('div', 'row-actions');
+    actions.append(...buttons);
+    row.append(text, actions);
+    return row;
+  }
+
   function render() {
     const list = inShop();
     $('count').textContent = list.length ? `(${list.length})` : '';
     $('empty').hidden = list.length > 0;
-    $('active').replaceChildren(...list.map((v) => {
-      const row = el('li');
-      const text = el('div');
-      text.append(el('p', 'who', v.name), el('p', 'what', `${v.equipment}. In since ${since(v.at)}`));
-      const out = el('button', 'btn', 'Sign out');
-      out.type = 'button';
-      out.setAttribute('aria-label', `Sign out ${v.name}`);
-      out.onclick = () => askSignOut(v);
-      row.append(text, out);
-      return row;
-    }));
+    $('active').replaceChildren(...list.map((v) => person(v, [
+      v.certified === false
+        ? button('Certify', `Certify ${v.name}`, () => openForm('change', v), 'btn-main')
+        : button('Add tools', `Add tools for ${v.name}`, () => openForm('change', v)),
+      button('Sign out', `Sign out ${v.name}`, () => askSignOut(v, false))
+    ])));
+    $('admin-empty').hidden = list.length > 0;
+    $('admin-active').replaceChildren(...list.map((v) => person(v, [
+      button('Sign out', `Admin sign out ${v.name}`, () => askSignOut(v, true))
+    ])));
 
     const n = queue.length;
     const waiting = `${n} ${n === 1 ? 'entry' : 'entries'} saved on this iPad`;
@@ -173,20 +200,88 @@
   /* ---------- Signing out ---------- */
 
   let leaving = null;
+  let leavingByAdmin = false;
 
-  function askSignOut(visit) {
+  function askSignOut(visit, byAdmin) {
     leaving = visit;
+    leavingByAdmin = byAdmin;
     $('confirm-title').textContent = `Sign out ${visit.name}?`;
-    $('confirm-text').textContent = 'Put tools away and clean your work area before you go.';
+    $('confirm-text').textContent = byAdmin
+      ? `This will be recorded as signed out by ${admin.name}.`
+      : 'Put tools away and clean your work area before you go.';
+    $('confirm-no').textContent = byAdmin ? 'Cancel' : 'Not me';
+    $('confirm-error').textContent = '';
     $('confirm').showModal();
   }
 
   $('confirm-no').onclick = () => $('confirm').close();
-  $('confirm-yes').onclick = () => {
+  $('confirm-yes').onclick = async () => {
+    const visit = leaving;
+    const entry = { id: visit.id, at: new Date().toISOString() };
+    if (leavingByAdmin) {
+      const error = await adminCall({ action: 'adminSignOut', ...entry }, $('confirm-yes'));
+      if (error) { $('confirm-error').textContent = error; return; }
+      $('confirm').close();
+      toast(`${visit.name} is signed out.`);
+      return;
+    }
     $('confirm').close();
-    const ok = enqueue({ action: 'signOut', id: leaving.id, at: new Date().toISOString() });
-    toast(ok ? `${leaving.name} is signed out.` : 'This iPad is out of storage. Tell shop staff.');
+    const ok = enqueue({ action: 'signOut', ...entry });
+    toast(ok ? `${visit.name} is signed out.` : 'This iPad is out of storage. Tell shop staff.');
   };
+
+  /* ---------- Admin ---------- */
+
+  // Held in memory only, and forgotten on leaving the admin screen or going idle.
+  let admin = null;   // { name, pin }
+
+  // Admin actions need a live connection, because the sheet checks the PIN each
+  // time. Returns '' on success or the message to show.
+  async function adminCall(body, busy, who = admin) {
+    if (!who) return 'The admin screen locked. Go back and enter the PIN again.';
+    busy.disabled = true;
+    try {
+      const reply = await call(connection, { ...body, pin: who.pin, adminName: who.name });
+      if (!reply.ok) return reply.code === 'auth' ? 'The iPad passcode has changed. Reconnect this iPad.' : reply.message;
+      accept(reply);
+      render();
+      sync();
+      return '';
+    } catch {
+      return 'Could not reach the sheet. Admin actions need a connection. Check the Wi-Fi and try again.';
+    } finally {
+      busy.disabled = false;
+    }
+  }
+
+  function showAdmin() {
+    $('unlock').hidden = Boolean(admin);
+    $('panel').hidden = !admin;
+    show('admin');
+    render();
+  }
+
+  $('admin-open').onclick = () => {
+    $('unlock').reset();
+    $('a-error').textContent = demo ? 'Demo: the PIN is 1234.' : '';
+    showAdmin();
+  };
+  $('unlock-back').onclick = goHome;
+  $('lock').onclick = goHome;
+  $('admin-start').onclick = () => openForm('admin');
+  $('unlock').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const who = { name: $('a-name').value.trim(), pin: $('a-pin').value.trim() };
+    if (!who.name || !who.pin) { $('a-error').textContent = 'Enter your name and the admin PIN.'; return; }
+    const error = await adminCall({ action: 'adminUnlock' }, $('unlock').querySelector('[type=submit]'), who);
+    if ($('admin').hidden) return;   // they left while it was checking
+    $('a-error').textContent = error;
+    $('a-pin').value = '';
+    if (error) return;
+    document.activeElement.blur();
+    admin = who;
+    showAdmin();
+  });
 
   /* ---------- Signature pad ---------- */
 
@@ -265,7 +360,11 @@
 
   /* ---------- Signing in ---------- */
 
-  const chosen = () => [...document.querySelectorAll('#equipment input:checked')].map((i) => i.value);
+  // Tools already on the record come first, in the same order the sheet keeps them.
+  const chosen = () => {
+    const checked = [...document.querySelectorAll('#equipment input:checked')].map((i) => i.value);
+    return [...locked, ...checked.filter((t) => !locked.includes(t))];
+  };
   const trainingText = (tools) =>
     config.trainingStatement.replace('{equipment}', () => tools.length ? tools.join(', ') : 'none selected yet');
 
@@ -273,18 +372,55 @@
     $(fieldset).querySelector('.error').textContent = message;
   }
 
-  function openForm() {
+  const newId = () =>
+    [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+  // mode: 'self' signs yourself in, 'change' adds tools to (or certifies) a visit
+  // already in the shop, 'admin' signs someone else in without certifying.
+  let mode = 'self';
+  let editing = null;   // the visit being changed
+  let locked = [];      // tools already certified, which stay on the record
+  let formId = '';      // one ID per form, so trying again cannot make two records
+
+  function openForm(newMode, visit = null) {
+    mode = newMode;
+    editing = visit;
+    formId = newId();
+    $('toast').classList.remove('show');
+    const current = visit ? visit.equipment.split(', ') : [];
+    const certifying = mode === 'change' && visit.certified === false;
+    locked = mode === 'change' && !certifying ? current : [];
+
     $('form').reset();
     for (const f of ['f-who', 'f-equipment', 'f-certify', 'f-sign']) setError(f, '');
-    $('equipment').replaceChildren(...equipment.map((name) => {
+    $('form-error').textContent = '';
+    $('form-title').textContent = mode === 'admin' ? 'Sign someone in'
+      : certifying ? `Certify: ${visit.name}`
+      : mode === 'change' ? `Add tools: ${visit.name}` : 'Sign in';
+    $('submit').textContent = certifying ? 'Certify' : mode === 'change' ? 'Save changes' : 'Sign in';
+    $('f-who').querySelector('legend').textContent = mode === 'admin' ? 'Who are they?' : 'Who are you?';
+    $('f-equipment').querySelector('legend').textContent = mode === 'admin' ? 'What will they use?' : 'What will you use?';
+    $('email-label').textContent = mode === 'admin' ? 'Email (optional)' : 'Email';
+    $('tools-hint').textContent = mode === 'admin' ? 'Tap everything they plan to use.'
+      : certifying ? 'An admin chose these for you. Remove any you will not use or have not been trained on.'
+      : mode === 'change' ? 'Tap what you want to add. Tools you already signed for stay on your record.'
+      : 'Tap everything you plan to use.';
+    $('f-who').hidden = mode === 'change';
+    $('f-certify').hidden = $('f-sign').hidden = mode === 'admin';
+    $('admin-note').hidden = mode !== 'admin';
+
+    const tiles = [...new Set([...equipment, ...current])];
+    $('equipment').replaceChildren(...tiles.map((name) => {
       const label = el('label', 'tool');
       const box = el('input');
       box.type = 'checkbox';
       box.value = name;
+      box.checked = current.includes(name);
+      box.disabled = locked.includes(name);
       label.append(box, el('span', '', name));
       return label;
     }));
-    $('trained-text').textContent = trainingText([]);
+    $('trained-text').textContent = trainingText(chosen());
     $('safety-text').textContent = config.safetyStatement;
     strokes = [];
     stroke = null;
@@ -302,10 +438,12 @@
   $('f-who').addEventListener('input', () => setError('f-who', ''));
   $('f-certify').addEventListener('change', () => setError('f-certify', ''));
 
-  $('start').onclick = openForm;
-  $('cancel').onclick = goHome;
+  $('start').onclick = () => openForm('self');
+  $('cancel').onclick = () => { if (mode === 'admin' && admin) showAdmin(); else goHome(); };
 
   function goHome() {
+    admin = null;
+    $('unlock').reset();
     $('form').reset();
     strokes = [];
     stroke = null;
@@ -314,44 +452,62 @@
     render();
   }
 
-  $('form').addEventListener('submit', (e) => {
+  $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = $('name').value.trim().replace(/\s+/g, ' ');
     const email = $('email').value.trim();
+    const emailOk = /^\S+@\S+\.\S+$/.test(email) || (mode === 'admin' && !email);
     const tools = chosen();
     const trained = $('trained').checked;
     const safety = $('safety').checked;
 
     const errors = {
-      'f-who': !name ? 'Enter your full name.'
-        : !/^\S+@\S+\.\S+$/.test(email) ? 'Enter your email address.' : '',
-      'f-equipment': tools.length ? '' : 'Choose at least one item.',
-      'f-certify': trained && safety ? ''
+      'f-who': mode === 'change' ? ''
+        : !name ? (mode === 'admin' ? 'Enter their full name.' : 'Enter your full name.')
+        : !emailOk ? (mode === 'admin' ? 'Check the email address, or leave it blank.' : 'Enter your email address.') : '',
+      'f-equipment': tools.length > locked.length ? ''
+        : locked.length ? 'Choose at least one tool to add.' : 'Choose at least one item.',
+      'f-certify': mode === 'admin' || (trained && safety) ? ''
         : !trained && !safety ? 'Check both boxes to use the shop.'
         : !trained ? 'Check the training box. If you have not been trained on a tool, remove it above and see shop staff.'
         : 'Check the safety box to use the shop.',
-      'f-sign': signed() ? '' : 'Sign your name in the box.'
+      'f-sign': mode === 'admin' || signed() ? '' : 'Sign your name in the box.'
     };
     for (const f in errors) setError(f, errors[f]);
     const first = Object.keys(errors).find((f) => errors[f]);
     if (first) { $(first).scrollIntoView({ block: 'center' }); return; }
 
-    const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const ok = enqueue({
-      action: 'signIn',
-      visit: {
-        id, name, email, equipment: tools, trained, safety,
-        trainingStatement: trainingText(tools),
-        safetyStatement: config.safetyStatement,
-        signature: signatureImage(),
-        at: new Date().toISOString(),
-        device: connection ? connection.device : 'Demo'
-      }
-    });
-    if (!ok) { setError('f-sign', 'This iPad is out of storage, so you are not signed in. Tell shop staff.'); return; }
+    const at = new Date().toISOString();
+    const device = connection.device;
+
+    if (mode === 'admin') {
+      const id = formId;
+      const error = await adminCall(
+        { action: 'adminSignIn', visit: { id, name, email, equipment: tools, at, device } }, $('submit'));
+      if (id !== formId || $('form-view').hidden) return;   // the form was closed meanwhile
+      $('form-error').textContent = error;
+      if (error) return;
+      document.activeElement.blur();
+      showAdmin();
+      toast(`${name} is signed in, but still needs to certify and sign.`);
+      return;
+    }
+
+    const certification = {
+      equipment: tools, trained, safety,
+      trainingStatement: trainingText(tools),
+      safetyStatement: config.safetyStatement,
+      signature: signatureImage(),
+      at, device
+    };
+    const ok = enqueue(mode === 'change'
+      ? { action: 'change', id: editing.id, changeId: formId, name: editing.name, ...certification }
+      : { action: 'signIn', visit: { id: formId, name, email, ...certification } });
+    if (!ok) { $('form-error').textContent = 'This iPad is out of storage, so nothing was recorded. Tell shop staff.'; return; }
+    const message = mode === 'change' ? `${editing.name}'s record is updated. Work safely.` : `${name} is signed in. Work safely.`;
     document.activeElement.blur();
     goHome();
-    toast(`${name} is signed in. Work safely.`);
+    toast(message);
   });
 
   /* ---------- Staff setup ---------- */
@@ -367,7 +523,8 @@
     if (rejected.length) {
       const list = el('ul');
       for (const r of rejected) {
-        const what = r.entry.action === 'signIn' ? `Sign-in: ${r.entry.visit.name}` : 'Sign-out';
+        const what = r.entry.action === 'signIn' ? `Sign-in: ${r.entry.visit.name}`
+          : r.entry.action === 'change' ? `Tools change: ${r.entry.name}` : 'Sign-out';
         const when = new Date(r.entry.action === 'signIn' ? r.entry.visit.at : r.entry.at).toLocaleString();
         list.append(el('li', '', `${what}, ${when}. ${r.message}`));
       }
@@ -395,7 +552,7 @@
     if (!/^https:\/\/script\.google\.com\/\S+\/exec$/.test(conn.url)) {
       return fail('The web app URL should start with https://script.google.com/ and end with /exec.');
     }
-    if (!conn.passcode) return fail('Enter the passcode. In the sheet, choose Scene Shop, then Show iPad passcode.');
+    if (!conn.passcode) return fail('Enter the passcode. In the sheet, choose Scene Shop, then Show iPad passcode and admin PIN.');
     const button = e.submitter || $('setup-form').querySelector('[type=submit]');
     button.disabled = true;
     fail('');
@@ -419,11 +576,17 @@
 
   function demoServer(body) {
     let list = load('server', []);
-    if (body.action === 'signIn') {
-      const v = body.visit;
-      list.push({ id: v.id, name: v.name, equipment: v.equipment.join(', '), at: v.at });
+    if (body.action.startsWith('admin') && body.pin !== '1234') {
+      return { ok: false, code: 'admin', message: 'That admin PIN is not right. In the demo it is 1234.' };
     }
-    if (body.action === 'signOut') list = list.filter((v) => v.id !== body.id);
+    if (body.action === 'signIn' || body.action === 'adminSignIn') {
+      const v = body.visit;
+      list.push({ id: v.id, name: v.name, equipment: v.equipment.join(', '), at: v.at, certified: body.action === 'signIn' });
+    }
+    if (body.action === 'change') {
+      list = list.map((v) => v.id !== body.id ? v : { ...v, equipment: body.equipment.join(', '), certified: true });
+    }
+    if (body.action === 'signOut' || body.action === 'adminSignOut') list = list.filter((v) => v.id !== body.id);
     save('server', list);
     return {
       ok: true, active: list,
