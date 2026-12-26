@@ -95,6 +95,7 @@ input:focus { border-color: var(--ink); outline: 3px solid var(--tape); outline-
 ::placeholder { color: #77716f; }
 
 .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: .75rem; }
+#reasons { grid-template-columns: 1fr 1fr; }
 .tool {
   position: relative; display: flex; align-items: center; min-height: 4.5rem; padding: .7rem 1rem .7rem 1.6rem;
   background: var(--white); border: 2px solid var(--line); border-radius: 6px; cursor: pointer;

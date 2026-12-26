@@ -6,7 +6,7 @@ window.SHOP_CONFIG = {
   apiUrl: 'https://script.google.com/macros/s/AKfycbwZGpbwSGxk0KL2jUH1ukP_YHYyYVaBow2P0rBdwmDowb9Tn4Udb7nhznccynn-uSL6ag/exec',
 
   // Each person picks exactly one of these when signing in.
-  reasons: ['Stagecraft Course', 'Student Employee'],
+  reasons: ['Stagecraft Course', 'Student Employee', 'Guest', 'Faculty/Staff'],
 
   // Staff should approve this wording. {equipment} becomes the selected tools.
   trainingStatement:
