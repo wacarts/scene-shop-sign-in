@@ -49,11 +49,12 @@ People tap **Add tools** next to their name, choose the extra tools, check both 
 ## Day to day
 
 - **Change the equipment list:** edit the **Equipment** tab in the sheet. iPads pick it up within a couple of minutes.
+- **Change the reasons for visiting:** edit `reasons` in `config.js`. People choose exactly one.
 - **Change the certification wording:** edit `config.js`. Each row keeps the exact wording that person agreed to.
 - **Forgotten sign-outs:** after 14 hours the visit is marked "No sign-out recorded" and leaves the iPad list. No sign-out time is made up.
 - **No Wi-Fi:** entries are saved on the iPad and sent when the connection returns, with their original times. Do not delete the Home Screen app while it says entries are waiting.
 - **Lost iPad:** in Apps Script, open **Project Settings > Script Properties**, change `PASSCODE`, and reconnect the remaining iPads.
-- **Updating `Code.gs`:** paste in the new version, save, and run **setup** again. It adds any new tabs and columns and keeps your records and passcode. Then use **Deploy > Manage deployments > Edit > New version**. That keeps the same URL.
+- **Updating `Code.gs`:** paste in the new version, save, and run **setup** again. It adds any new tabs and columns and keeps your records and passcode. If an earlier version left an **Email** column in the log, you can delete it once the new version is deployed. Then use **Deploy > Manage deployments > Edit > New version**. That keeps the same URL.
 
 In the log tab, columns can be moved and new ones added, but do not rename or delete the original headers.
 

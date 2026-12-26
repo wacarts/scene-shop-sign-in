@@ -45,14 +45,16 @@
 
         <fieldset id="f-who">
           <legend>Who are you?</legend>
-          <div class="pair">
-            <label>Full name
-              <input id="name" type="text" maxlength="100" autocapitalize="words" autocorrect="off" spellcheck="false" autocomplete="off">
-            </label>
-            <label>Email (optional)
-              <input id="email" type="email" maxlength="150" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">
-            </label>
-          </div>
+          <label>Full name
+            <input id="name" type="text" maxlength="100" autocapitalize="words" autocorrect="off" spellcheck="false" autocomplete="off">
+          </label>
+          <p class="error" role="alert"></p>
+        </fieldset>
+
+        <fieldset id="f-reason">
+          <legend>Reason for visit</legend>
+          <p class="hint">Choose one.</p>
+          <div id="reasons" class="tools"></div>
           <p class="error" role="alert"></p>
         </fieldset>
 

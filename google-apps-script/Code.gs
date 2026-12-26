@@ -15,7 +15,7 @@ var SIGNATURE_FOLDER = 'Scene Shop Signatures';
 var CLOSE_AFTER_HOURS = 14;
 
 var HEADERS = [
-  'Status', 'Name', 'Email', 'Signed in', 'Signed out', 'Minutes', 'Equipment',
+  'Status', 'Name', 'Reason', 'Signed in', 'Signed out', 'Minutes', 'Equipment',
   'Training certified', 'Safety certified', 'Signature', 'Training statement',
   'Safety statement', 'iPad', 'Visit ID', 'Signed in by', 'Signed out by', 'Last changed'
 ];
@@ -26,6 +26,9 @@ var CHANGE_HEADERS = [
   'Training statement', 'Safety statement', 'iPad', 'Visit ID', 'Change ID'
 ];
 
+// Lets the iPads notice when this script is older than the app needs.
+var SCRIPT_VERSION = 2;
+
 var DATE_FORMAT = 'mmm d, yyyy h:mm am/pm';
 var MAX_PIN_TRIES = 5;
 var PIN_LOCK_SECONDS = 300;
@@ -35,7 +38,7 @@ var SIGNED_OUT = 'Signed out';
 var NO_SIGN_OUT = 'No sign-out recorded';
 
 var STARTING_EQUIPMENT = [
-  'Table saw', 'Shop saw', 'Screwdrivers / drills', 'Miter (chop) saw', 'Band saw',
+  'Table saw', 'Screwdrivers / drills', 'Miter (chop) saw', 'Band saw',
   'Circular saw', 'Jigsaw', 'Drill press', 'Router', 'Sander',
   'Pneumatic nailer / stapler', 'Hand tools'
 ];
@@ -161,7 +164,7 @@ function doPost(e) {
     else if (req.action === 'adminSignOut') signOut_(req, requireAdmin_(req));
     else if (req.action !== 'state') throw invalid_('Unknown action.');
     SpreadsheetApp.flush();
-    return reply_({ ok: true, active: activeVisits_(), equipment: equipment_() });
+    return reply_({ ok: true, version: SCRIPT_VERSION, active: activeVisits_(), equipment: equipment_() });
   } catch (err) {
     console.error(err);
     return reply_({ ok: false, code: err.code || 'server', message: String(err.message || err) });
@@ -206,7 +209,7 @@ function signIn_(v, admin) {
   append_(log.sheet, log.headers, {
     'Status': IN_SHOP,
     'Name': text_(name),
-    'Email': text_(clean_(v.email, 150)),
+    'Reason': text_(clean_(v.reason, 60)),
     'Signed in': at,
     'Equipment': text_(equipment.join(', ')),
     'Training certified': admin ? 'No' : 'Yes',

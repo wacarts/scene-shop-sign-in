@@ -17,6 +17,7 @@
   let equipment = load('equipment', []);
   let queue = load('queue', []);              // entries the sheet has not confirmed yet
   let rejected = load('rejected', []);        // entries the sheet refused
+  let scriptOld = false;                      // the Google script needs updating
   let problem = '';                           // '', 'offline', 'auth' or 'server'
 
   /* ---------- Talking to the Google Sheet ---------- */
@@ -40,6 +41,7 @@
   }
 
   function accept(reply) {
+    scriptOld = !(reply.version >= 2);
     active = reply.active;
     if (reply.equipment.length) equipment = reply.equipment;
     save('active', active);
@@ -184,9 +186,10 @@
     else if (problem === 'auth') status = 'Staff: the passcode has changed. Reconnect this iPad';
     else if (problem === 'server') status = `The Google Sheet has a problem. ${n ? waiting : 'Tell shop staff'}`;
     else if (problem) status = n ? `No connection. ${waiting}` : 'No connection. Entries will be saved here and sent later';
+    else if (scriptOld) status = 'Staff: update the Google script. Reasons are not being recorded';
     else if (n) status = 'Saving…';
     $('sync').textContent = status;
-    $('sync').classList.toggle('warn', demo || Boolean(rejected.length || problem));
+    $('sync').classList.toggle('warn', demo || Boolean(rejected.length || problem || scriptOld));
   }
 
   let toastTimer;
@@ -382,6 +385,19 @@
   let locked = [];      // tools already certified, which stay on the record
   let formId = '';      // one ID per form, so trying again cannot make two records
 
+  // Radio tiles share a group, so choosing one clears the other.
+  function tile(type, name, checked = false, disabled = false) {
+    const label = el('label', 'tool');
+    const box = el('input');
+    box.type = type;
+    box.name = type === 'radio' ? 'reason' : '';
+    box.value = name;
+    box.checked = checked;
+    box.disabled = disabled;
+    label.append(box, el('span', '', name));
+    return label;
+  }
+
   function openForm(newMode, visit = null) {
     mode = newMode;
     editing = visit;
@@ -392,7 +408,7 @@
     locked = mode === 'change' && !certifying ? current : [];
 
     $('form').reset();
-    for (const f of ['f-who', 'f-equipment', 'f-certify', 'f-sign']) setError(f, '');
+    for (const f of ['f-who', 'f-reason', 'f-equipment', 'f-certify', 'f-sign']) setError(f, '');
     $('form-error').textContent = '';
     $('form-title').textContent = mode === 'admin' ? 'Sign someone in'
       : certifying ? `Certify: ${visit.name}`
@@ -404,21 +420,14 @@
       : certifying ? 'An admin chose these for you. Remove any you will not use or have not been trained on.'
       : mode === 'change' ? 'Tap what you want to add. Tools you already signed for stay on your record.'
       : 'Tap everything you plan to use.';
-    $('f-who').hidden = mode === 'change';
+    $('f-who').hidden = $('f-reason').hidden = mode === 'change';
     $('f-certify').hidden = $('f-sign').hidden = mode === 'admin';
     $('admin-note').hidden = mode !== 'admin';
 
+    $('reasons').replaceChildren(...config.reasons.map((name) => tile('radio', name)));
     const tiles = [...new Set([...equipment, ...current])];
-    $('equipment').replaceChildren(...tiles.map((name) => {
-      const label = el('label', 'tool');
-      const box = el('input');
-      box.type = 'checkbox';
-      box.value = name;
-      box.checked = current.includes(name);
-      box.disabled = locked.includes(name);
-      label.append(box, el('span', '', name));
-      return label;
-    }));
+    $('equipment').replaceChildren(...tiles.map((name) =>
+      tile('checkbox', name, current.includes(name), locked.includes(name))));
     $('trained-text').textContent = trainingText(chosen());
     $('safety-text').textContent = config.safetyStatement;
     strokes = [];
@@ -434,6 +443,7 @@
     $('trained-text').textContent = trainingText(chosen());
     setError('f-equipment', '');
   });
+  $('f-reason').addEventListener('change', () => setError('f-reason', ''));
   $('f-who').addEventListener('input', () => setError('f-who', ''));
   $('f-certify').addEventListener('change', () => setError('f-certify', ''));
 
@@ -454,16 +464,16 @@
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = $('name').value.trim().replace(/\s+/g, ' ');
-    const email = $('email').value.trim();
-    const emailOk = !email || /^\S+@\S+\.\S+$/.test(email);
+    const picked = document.querySelector('#reasons input:checked');
+    const reason = picked ? picked.value : '';
     const tools = chosen();
     const trained = $('trained').checked;
     const safety = $('safety').checked;
 
     const errors = {
       'f-who': mode === 'change' ? ''
-        : !name ? (mode === 'admin' ? 'Enter their full name.' : 'Enter your full name.')
-        : !emailOk ? 'Check the email address, or leave it blank.' : '',
+        : !name ? (mode === 'admin' ? 'Enter their full name.' : 'Enter your full name.') : '',
+      'f-reason': mode === 'change' || reason ? '' : 'Choose one reason.',
       'f-equipment': tools.length > locked.length ? ''
         : locked.length ? 'Choose at least one tool to add.' : 'Choose at least one item.',
       'f-certify': mode === 'admin' || (trained && safety) ? ''
@@ -482,7 +492,7 @@
     if (mode === 'admin') {
       const id = formId;
       const error = await adminCall(
-        { action: 'adminSignIn', visit: { id, name, email, equipment: tools, at, device } }, $('submit'));
+        { action: 'adminSignIn', visit: { id, name, reason, equipment: tools, at, device } }, $('submit'));
       if (id !== formId || $('form-view').hidden) return;   // the form was closed meanwhile
       $('form-error').textContent = error;
       if (error) return;
@@ -501,7 +511,7 @@
     };
     const ok = enqueue(mode === 'change'
       ? { action: 'change', id: editing.id, changeId: formId, name: editing.name, ...certification }
-      : { action: 'signIn', visit: { id: formId, name, email, ...certification } });
+      : { action: 'signIn', visit: { id: formId, name, reason, ...certification } });
     if (!ok) { $('form-error').textContent = 'This iPad is out of storage, so nothing was recorded. Tell shop staff.'; return; }
     const message = mode === 'change' ? `${editing.name}'s record is updated. Work safely.` : `${name} is signed in. Work safely.`;
     document.activeElement.blur();
@@ -588,8 +598,8 @@
     if (body.action === 'signOut' || body.action === 'adminSignOut') list = list.filter((v) => v.id !== body.id);
     save('server', list);
     return {
-      ok: true, active: list,
-      equipment: ['Table saw', 'Shop saw', 'Screwdrivers / drills', 'Miter (chop) saw', 'Band saw', 'Circular saw',
+      ok: true, version: 2, active: list,
+      equipment: ['Table saw', 'Screwdrivers / drills', 'Miter (chop) saw', 'Band saw', 'Circular saw',
         'Jigsaw', 'Drill press', 'Router', 'Sander', 'Pneumatic nailer / stapler', 'Hand tools']
     };
   }

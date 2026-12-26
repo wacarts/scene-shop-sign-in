@@ -5,6 +5,9 @@ window.SHOP_CONFIG = {
   // the passcode. Never put the passcode in this file: this site is public.
   apiUrl: 'https://script.google.com/macros/s/AKfycbwZGpbwSGxk0KL2jUH1ukP_YHYyYVaBow2P0rBdwmDowb9Tn4Udb7nhznccynn-uSL6ag/exec',
 
+  // Each person picks exactly one of these when signing in.
+  reasons: ['Stagecraft Course', 'Student Employee'],
+
   // Staff should approve this wording. {equipment} becomes the selected tools.
   trainingStatement:
     'I certify that I have been trained to use the equipment I selected: {equipment}.',
