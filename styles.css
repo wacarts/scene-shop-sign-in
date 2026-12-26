@@ -38,7 +38,7 @@ button, input { font: inherit; color: inherit; }
   padding: calc(.8rem + env(safe-area-inset-top)) max(2rem, env(safe-area-inset-right)) .8rem max(2rem, env(safe-area-inset-left));
 }
 .bar-name { font-family: var(--display); font-weight: 600; font-size: 1.4rem; }
-.bar-name strong { color: var(--tape); font-weight: 700; margin-left: .3rem; }
+.bar-name strong { color: var(--tape); font-weight: 700; white-space: nowrap; }
 .sync { font-size: 1rem; text-align: right; }
 .sync.warn { background: var(--tape); color: var(--ink); font-weight: 600; padding: .2rem .7rem; }
 

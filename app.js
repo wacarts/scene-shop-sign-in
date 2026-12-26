@@ -400,7 +400,6 @@
     $('submit').textContent = certifying ? 'Certify' : mode === 'change' ? 'Save changes' : 'Sign in';
     $('f-who').querySelector('legend').textContent = mode === 'admin' ? 'Who are they?' : 'Who are you?';
     $('f-equipment').querySelector('legend').textContent = mode === 'admin' ? 'What will they use?' : 'What will you use?';
-    $('email-label').textContent = mode === 'admin' ? 'Email (optional)' : 'Email';
     $('tools-hint').textContent = mode === 'admin' ? 'Tap everything they plan to use.'
       : certifying ? 'An admin chose these for you. Remove any you will not use or have not been trained on.'
       : mode === 'change' ? 'Tap what you want to add. Tools you already signed for stay on your record.'
@@ -456,7 +455,7 @@
     e.preventDefault();
     const name = $('name').value.trim().replace(/\s+/g, ' ');
     const email = $('email').value.trim();
-    const emailOk = /^\S+@\S+\.\S+$/.test(email) || (mode === 'admin' && !email);
+    const emailOk = !email || /^\S+@\S+\.\S+$/.test(email);
     const tools = chosen();
     const trained = $('trained').checked;
     const safety = $('safety').checked;
@@ -464,7 +463,7 @@
     const errors = {
       'f-who': mode === 'change' ? ''
         : !name ? (mode === 'admin' ? 'Enter their full name.' : 'Enter your full name.')
-        : !emailOk ? (mode === 'admin' ? 'Check the email address, or leave it blank.' : 'Enter your email address.') : '',
+        : !emailOk ? 'Check the email address, or leave it blank.' : '',
       'f-equipment': tools.length > locked.length ? ''
         : locked.length ? 'Choose at least one tool to add.' : 'Choose at least one item.',
       'f-certify': mode === 'admin' || (trained && safety) ? ''
