@@ -346,6 +346,11 @@ function log_() {
 
 function append_(sheet, headers, record) {
   sheet.appendRow(headers.map(function (h) { return record[h] === undefined ? '' : record[h]; }));
+  // appendRow resets the date format of the cells it fills, so set it again.
+  var row = sheet.getLastRow();
+  headers.forEach(function (h, i) {
+    if (record[h] instanceof Date) sheet.getRange(row, i + 1).setNumberFormat(DATE_FORMAT);
+  });
 }
 
 function isCertified_(log, values) {
